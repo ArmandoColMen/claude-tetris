@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+Classic Tetris in vanilla JavaScript with HTML5 Canvas. There are no dependencies, `package.json`, build step, linter, or tests. The README and the overlay/control text are in Spanish (`lang="es"`), while the panel labels (SCORE, LINES, LEVEL, NEXT, CONTROLS) and code identifiers are in English.
+
+## Running
+
+Open `index.html` directly (`start index.html` on Windows), or serve the folder with any static server:
+
+```bash
+npx serve .
+python3 -m http.server 8000
+```
+
+Changes are verified by playing in the browser.
+
+## Architecture
+
+All logic lives in `game.js`, a classic (non-module) script loaded at the end of `<body>`. It looks up DOM elements by ID at load time and calls `init()` immediately, so renaming an ID in `index.html` breaks it.
+
+- **State** is a set of module-level `let` variables (`board`, `current`, `next`, `score`, `paused`, `gameOver`, ...). `init()` sets them all and doubles as the restart handler, so any new state must be reset there.
+- **Cell values are piece types.** `0` is empty; `1`-`7` index both `PIECES` and `COLORS` (index 0 is `null` in each). The numbers inside each `PIECES` matrix must equal that piece's index, because `merge()` copies them to the board and `drawBlock()` uses them as color indices. `randomPiece()` hardcodes the count of 7.
+- **Movement** always goes through `collide(shape, x, y)` before changing `current`. Rotation replaces `current.shape` with a new matrix and tries horizontal kicks only (not SRS).
+- **Piece lifecycle:** gravity (`loop`), `softDrop()` and `hardDrop()` all converge on `lockPiece()` → `merge()` → `clearLines()` → `spawn()`. `spawn()` calls `endGame()` if the new piece collides.
+- **Rendering:** `loop()` redraws the whole board every frame via `draw()`, so input handlers only mutate state. The next-piece preview and the HUD are not redrawn per frame: `drawNext()` runs from `spawn()`, and score, line or level changes need `updateHUD()`.
+- **Loop control:** `animId` holds the pending `requestAnimationFrame`. Pause and game over stop the loop by cancelling it; `loop()` itself does not check `paused` or `gameOver`.
+- **Overlay:** pause and game over share one `#overlay` element, toggled with the `hidden` class.
+
+## Coupled values
+
+- Changing `COLS`, `ROWS` or `BLOCK` requires updating `width`/`height` of `<canvas id="board">` in `index.html` (`COLS × BLOCK` by `ROWS × BLOCK`).
+- The base speed of `1000` ms appears in both `init()` and the level formula in `clearLines()`.
+- The README documents controls, scoring, the speed formula and tunable constants; keep it in sync when those change.
