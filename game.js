@@ -15,6 +15,7 @@ const COLORS = [
   '#ffb74d', // L - orange
   '#bdbdbd', // Tuerca - steel gray
   '#eceff1', // Bomba - near white
+  '#ffee00', // Rayo - electric yellow
 ];
 
 // Paleta más saturada para el tema claro (los pasteles no contrastan sobre fondo claro)
@@ -29,6 +30,7 @@ const COLORS_LIGHT = [
   '#fb8c00', // L
   '#616161', // Tuerca
   '#212121', // Bomba
+  '#3d5afe', // Rayo
 ];
 
 const PIECES = [
@@ -42,6 +44,7 @@ const PIECES = [
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
   [[8,8,8],[8,0,8],[8,8,8]],                  // Tuerca (centro vacío)
   [[9]],                                       // Bomba
+  [[10]],                                      // Rayo
 ];
 
 const NUT = 8;           // las piezas normales son los índices 1..NUT-1
@@ -49,7 +52,11 @@ const NUT_CHANCE = 0.04; // probabilidad de que salga (1 de cada 25)
 
 const BOMB = 9;       // no sale al azar: aparece cada BOMB_EVERY líneas
 const BOMB_EVERY = 5;
-const BLAST_MS = 250; // duración del destello de la explosión
+
+const LIGHTNING = 10;      // no sale al azar: aparece cada LIGHTNING_EVERY líneas
+const LIGHTNING_EVERY = 8;
+
+const BLAST_MS = 250; // duración del destello de la bomba y del rayo
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
@@ -82,8 +89,8 @@ function applyTheme(t) {
 }
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
-let bombPending; // la próxima pieza generada será una bomba
-let blast;       // destello en curso: { x, y, start } o null
+let specialQueue; // piezas especiales ganadas que aún no han salido como next
+let blast;        // destello en curso, en celdas: { x, y, w, h, color, start } o null
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -124,6 +131,10 @@ function rotateCW(shape) {
 }
 
 function tryRotate() {
+  if (current.type === LIGHTNING) { // una sola celda: rotar elige fila o columna
+    current.vertical = !current.vertical;
+    return;
+  }
   const rotated = rotateCW(current.shape);
   const kicks = [0, -1, 1, -2, 2];
   for (const kick of kicks) {
@@ -157,7 +168,23 @@ function explode(x, y) {
       board[to][c] = cell;
     }
   }
-  blast = { x, y, start: performance.now() };
+  blast = { x: x - 1, y: y - 1, w: 3, h: 3, color: '#ff7043', start: performance.now() };
+}
+
+// Celdas que limpia el rayo al fijarse en (x, y)
+function lightningArea(x, y, vertical) {
+  return vertical ? { x, y: 0, w: 1, h: ROWS } : { x: 0, y, w: COLS, h: 1 };
+}
+
+// Vacía la columna x, o elimina la fila y bajando las de encima
+function strike(x, y, vertical) {
+  if (vertical) {
+    for (let r = 0; r < ROWS; r++) board[r][x] = 0;
+  } else {
+    board.splice(y, 1);
+    board.unshift(new Array(COLS).fill(0));
+  }
+  blast = { ...lightningArea(x, y, vertical), color: pieceColor(LIGHTNING), start: performance.now() };
 }
 
 function clearLines() {
@@ -171,9 +198,10 @@ function clearLines() {
     }
   }
   if (cleared) {
-    const bombsBefore = Math.floor(lines / BOMB_EVERY);
+    const linesBefore = lines;
     lines += cleared;
-    if (Math.floor(lines / BOMB_EVERY) > bombsBefore) bombPending = true;
+    for (const [type, every] of [[BOMB, BOMB_EVERY], [LIGHTNING, LIGHTNING_EVERY]])
+      if (Math.floor(lines / every) > Math.floor(linesBefore / every)) specialQueue.push(type);
     // una explosión puede completar más de 4 líneas a la vez
     score += LINE_SCORES[Math.min(cleared, LINE_SCORES.length - 1)] * level;
     level = Math.floor(lines / 10) + 1;
@@ -207,6 +235,7 @@ function softDrop() {
 
 function lockPiece() {
   if (current.type === BOMB) explode(current.x, current.y);
+  else if (current.type === LIGHTNING) strike(current.x, current.y, current.vertical);
   else merge();
   clearLines();
   spawn();
@@ -214,8 +243,7 @@ function lockPiece() {
 
 function spawn() {
   current = next;
-  next = bombPending ? createPiece(BOMB) : randomPiece();
-  bombPending = false;
+  next = specialQueue.length ? createPiece(specialQueue.shift()) : randomPiece();
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
@@ -226,6 +254,10 @@ function updateHUD() {
   scoreEl.textContent = score.toLocaleString();
   linesEl.textContent = lines;
   levelEl.textContent = level;
+}
+
+function pieceColor(type) {
+  return (theme === 'light' ? COLORS_LIGHT : COLORS)[type];
 }
 
 function drawBomb(context, x, y, color, size) {
@@ -248,22 +280,32 @@ function drawBomb(context, x, y, color, size) {
   context.fill();
 }
 
+function drawLightning(context, x, y, color, size) {
+  const points = [[0.6, 0.06], [0.2, 0.56], [0.46, 0.56], [0.38, 0.94], [0.8, 0.42], [0.54, 0.42]];
+  context.fillStyle = color;
+  context.beginPath();
+  for (const [px, py] of points) context.lineTo((x + px) * size, (y + py) * size);
+  context.closePath();
+  context.fill();
+}
+
 function drawBlast() {
   if (!blast) return;
   const t = (performance.now() - blast.start) / BLAST_MS;
   if (t >= 1) { blast = null; return; }
   ctx.globalAlpha = 0.8 * (1 - t);
-  ctx.fillStyle = '#ff7043';
-  ctx.fillRect((blast.x - 1) * BLOCK, (blast.y - 1) * BLOCK, 3 * BLOCK, 3 * BLOCK);
+  ctx.fillStyle = blast.color;
+  ctx.fillRect(blast.x * BLOCK, blast.y * BLOCK, blast.w * BLOCK, blast.h * BLOCK);
   ctx.globalAlpha = 1;
 }
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = (theme === 'light' ? COLORS_LIGHT : COLORS)[colorIndex];
+  const color = pieceColor(colorIndex);
   context.globalAlpha = alpha ?? 1;
-  if (colorIndex === BOMB) {
-    drawBomb(context, x, y, color, size);
+  if (colorIndex === BOMB || colorIndex === LIGHTNING) {
+    const drawSpecial = colorIndex === BOMB ? drawBomb : drawLightning;
+    drawSpecial(context, x, y, color, size);
     context.globalAlpha = 1;
     return;
   }
@@ -305,6 +347,13 @@ function draw() {
 
   // ghost
   const gy = ghostY();
+  if (current.type === LIGHTNING) { // franja con la fila o columna que se va a limpiar
+    const area = lightningArea(current.x, gy, current.vertical);
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = pieceColor(LIGHTNING);
+    ctx.fillRect(area.x * BLOCK, area.y * BLOCK, area.w * BLOCK, area.h * BLOCK);
+    ctx.globalAlpha = 1;
+  }
   for (let r = 0; r < current.shape.length; r++)
     for (let c = 0; c < current.shape[r].length; c++)
       if (current.shape[r][c])
@@ -379,7 +428,7 @@ function init() {
   gameOver = false;
   dropInterval = 1000;
   dropAccum = 0;
-  bombPending = false;
+  specialQueue = [];
   blast = null;
   lastTime = performance.now();
   next = randomPiece();

@@ -37,6 +37,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - Las **7 piezas estándar** (I, O, T, S, Z, J, L) con colores diferenciados.
 - Una pieza extra de reto, la **tuerca**: un bloque de 3 × 3 con el centro vacío. Su hueco queda encerrado y no se puede rellenar hasta eliminar la fila de encima. Sale con poca frecuencia (4 %, cerca de 1 de cada 25 piezas).
 - Una pieza especial, la **bomba**: aparece cada 5 líneas eliminadas y ocupa una sola celda. Al fijarse destruye el área de **3 × 3** centrada en ella, y los bloques que quedaban encima caen hasta apoyarse. La explosión no da puntos, pero las líneas que complete la caída sí.
+- Otra pieza especial, el **rayo**: aparece cada 8 líneas eliminadas y también ocupa una sola celda. Al fijarse limpia la **fila** o la **columna** completa en la que cae; rotarlo alterna entre las dos, y una franja sobre el tablero marca lo que se va a limpiar. Lo que limpia no da puntos ni cuenta como línea.
 - **Rotación** con _wall kicks_ básicos (pequeños desplazamientos para que la pieza pueda rotar pegada a la pared).
 - **Soft drop** (bajada acelerada) y **hard drop** (caída instantánea).
 - **Pieza fantasma** (_ghost piece_): muestra dónde aterrizará la pieza actual.
@@ -83,7 +84,7 @@ Después abre `http://localhost:8000` en el navegador.
 | Tecla     | Acción                            |
 | --------- | --------------------------------- |
 | `←` / `→` | Mover la pieza horizontalmente    |
-| `↑` o `X` | Rotar la pieza en sentido horario |
+| `↑` o `X` | Rotar la pieza en sentido horario (con el rayo, alternar entre fila y columna) |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
 | `P`       | Pausar / reanudar                 |
@@ -118,7 +119,9 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Wall kicks** (`tryRotate`): si la rotación choca, intenta desplazar la pieza ±1 y ±2 columnas antes de descartar el giro.
 - **Game loop** (`loop`): basado en `requestAnimationFrame`, acumula el tiempo transcurrido y baja la pieza una fila cuando se supera `dropInterval`.
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
-- **Bomba** (`explode`): `clearLines` la deja pendiente al cruzar un múltiplo de `BOMB_EVERY` y `spawn` la coloca como siguiente pieza. Al fijarse vacía su 3 × 3 en lugar de escribirse en el tablero, así que no completa líneas por sí misma.
+- **Piezas especiales** (`specialQueue`): `clearLines` pone en cola una bomba o un rayo al cruzar un múltiplo de `BOMB_EVERY` o `LIGHTNING_EVERY`, y `spawn` saca una de la cola como siguiente pieza. Si coinciden, sale primero la bomba y después el rayo.
+- **Bomba** (`explode`): al fijarse vacía su 3 × 3 en lugar de escribirse en el tablero, así que no completa líneas por sí misma.
+- **Rayo** (`strike`): tampoco se escribe en el tablero. En modo fila elimina la fila donde se fija y baja las de encima; en modo columna vacía la columna entera.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual (más de 4 líneas a la vez puntúan como 4); el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
@@ -163,7 +166,7 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (dark theme)
-├── game.js         # Toda la lógica del Tetris (~400 líneas)
+├── game.js         # Toda la lógica del Tetris (~480 líneas)
 └── README.md
 ```
 
@@ -178,10 +181,11 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 9 colores             |
-| `COLORS_LIGHT` | Paleta de piezas para el tema claro      | 9 colores             |
+| `COLORS`       | Paleta de colores por tipo de pieza      | 10 colores            |
+| `COLORS_LIGHT` | Paleta de piezas para el tema claro      | 10 colores            |
 | `NUT_CHANCE`   | Probabilidad de que salga la tuerca (0–1) | `0.04`               |
 | `BOMB_EVERY`   | Líneas eliminadas entre bombas           | `5`                   |
+| `LIGHTNING_EVERY` | Líneas eliminadas entre rayos         | `8`                   |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
