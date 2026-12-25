@@ -86,6 +86,8 @@ Después abre `http://localhost:8000` en el navegador.
 | `Espacio` | Hard drop (caída instantánea)     |
 | `P`       | Pausar / reanudar                 |
 
+Además, el botón **☀ Claro / ☾ Oscuro** (esquina superior derecha) alterna entre tema oscuro (por defecto) y claro. La preferencia se guarda en `localStorage` (clave `theme`) y se aplica antes del primer pintado para evitar parpadeo. En modo claro el tablero usa una paleta de piezas más saturada (`COLORS_LIGHT`).
+
 ---
 
 ## Cómo funciona
@@ -174,6 +176,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
 | `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `COLORS_LIGHT` | Paleta de piezas para el tema claro      | 7 colores             |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
