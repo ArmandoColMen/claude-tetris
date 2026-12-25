@@ -109,6 +109,16 @@ jobs:
             6. Criterios de aceptación: lista verificable jugando en el navegador.
             7. Riesgos y preguntas abiertas.
 
+            Formato: diagnosis se publica tal cual como comentario del issue, así que
+            debe ser Markdown válido para GitHub (GitHub Flavored Markdown):
+            - Deja una línea en blanco antes y después de encabezados, listas, tablas y
+              bloques de código.
+            - Usa bloques de código cercados con su lenguaje (```js, ```html, ```css) y
+              ciérralos siempre.
+            - Escribe los criterios de aceptación como lista de tareas (- [ ]).
+            - Pon entre comillas invertidas los nombres de archivos, funciones y variables.
+            - No envuelvas todo el diagnóstico en un bloque de código ni uses HTML.
+
             Distingue lo que comprobaste en el código de lo que supones. Si no
             encuentras la causa, dilo. No puedes ver las imágenes adjuntas: si el issue
             depende de una, indícalo en las preguntas abiertas.
