@@ -14,6 +14,7 @@ const COLORS = [
   '#90caf9', // J - pale blue
   '#ffb74d', // L - orange
   '#bdbdbd', // Tuerca - steel gray
+  '#eceff1', // Bomba - near white
 ];
 
 // Paleta más saturada para el tema claro (los pasteles no contrastan sobre fondo claro)
@@ -27,6 +28,7 @@ const COLORS_LIGHT = [
   '#1e88e5', // J
   '#fb8c00', // L
   '#616161', // Tuerca
+  '#212121', // Bomba
 ];
 
 const PIECES = [
@@ -39,10 +41,15 @@ const PIECES = [
   [[6,0,0],[6,6,6],[0,0,0]],                  // J
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
   [[8,8,8],[8,0,8],[8,8,8]],                  // Tuerca (centro vacío)
+  [[9]],                                       // Bomba
 ];
 
-const NUT = PIECES.length - 1; // la tuerca debe ser la última pieza
-const NUT_CHANCE = 0.04;       // probabilidad de que salga (1 de cada 25)
+const NUT = 8;           // las piezas normales son los índices 1..NUT-1
+const NUT_CHANCE = 0.04; // probabilidad de que salga (1 de cada 25)
+
+const BOMB = 9;       // no sale al azar: aparece cada BOMB_EVERY líneas
+const BOMB_EVERY = 5;
+const BLAST_MS = 250; // duración del destello de la explosión
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
@@ -75,17 +82,23 @@ function applyTheme(t) {
 }
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let bombPending; // la próxima pieza generada será una bomba
+let blast;       // destello en curso: { x, y, start } o null
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+}
+
+function createPiece(type) {
+  const shape = PIECES[type].map(row => [...row]);
+  return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
 }
 
 function randomPiece() {
   const type = Math.random() < NUT_CHANCE
     ? NUT
     : Math.floor(Math.random() * (NUT - 1)) + 1;
-  const shape = PIECES[type].map(row => [...row]);
-  return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
+  return createPiece(type);
 }
 
 function collide(shape, ox, oy) {
@@ -129,6 +142,24 @@ function merge() {
         board[current.y + r][current.x + c] = current.shape[r][c];
 }
 
+// Vacía el 3×3 centrado en (x, y) y deja caer los bloques que quedaban encima
+function explode(x, y) {
+  const top = Math.max(0, y - 1), bottom = Math.min(ROWS - 1, y + 1);
+  const left = Math.max(0, x - 1), right = Math.min(COLS - 1, x + 1);
+  for (let c = left; c <= right; c++) {
+    for (let r = top; r <= bottom; r++) board[r][c] = 0;
+    for (let r = top - 1; r >= 0; r--) {
+      if (!board[r][c]) continue;
+      let to = r;
+      while (to + 1 < ROWS && !board[to + 1][c]) to++;
+      const cell = board[r][c];
+      board[r][c] = 0;
+      board[to][c] = cell;
+    }
+  }
+  blast = { x, y, start: performance.now() };
+}
+
 function clearLines() {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
@@ -140,8 +171,11 @@ function clearLines() {
     }
   }
   if (cleared) {
+    const bombsBefore = Math.floor(lines / BOMB_EVERY);
     lines += cleared;
-    score += (LINE_SCORES[cleared] || 0) * level;
+    if (Math.floor(lines / BOMB_EVERY) > bombsBefore) bombPending = true;
+    // una explosión puede completar más de 4 líneas a la vez
+    score += LINE_SCORES[Math.min(cleared, LINE_SCORES.length - 1)] * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
@@ -172,14 +206,16 @@ function softDrop() {
 }
 
 function lockPiece() {
-  merge();
+  if (current.type === BOMB) explode(current.x, current.y);
+  else merge();
   clearLines();
   spawn();
 }
 
 function spawn() {
   current = next;
-  next = randomPiece();
+  next = bombPending ? createPiece(BOMB) : randomPiece();
+  bombPending = false;
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
@@ -192,10 +228,45 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
+function drawBomb(context, x, y, color, size) {
+  const cx = (x + 0.46) * size, cy = (y + 0.58) * size;
+  context.fillStyle = color;
+  context.beginPath();
+  context.arc(cx, cy, size * 0.34, 0, Math.PI * 2);
+  context.fill();
+  // mecha
+  context.strokeStyle = color;
+  context.lineWidth = size * 0.1;
+  context.beginPath();
+  context.moveTo(cx + size * 0.2, cy - size * 0.24);
+  context.lineTo(cx + size * 0.34, cy - size * 0.4);
+  context.stroke();
+  // chispa
+  context.fillStyle = '#ff7043';
+  context.beginPath();
+  context.arc(cx + size * 0.36, cy - size * 0.42, size * 0.12, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawBlast() {
+  if (!blast) return;
+  const t = (performance.now() - blast.start) / BLAST_MS;
+  if (t >= 1) { blast = null; return; }
+  ctx.globalAlpha = 0.8 * (1 - t);
+  ctx.fillStyle = '#ff7043';
+  ctx.fillRect((blast.x - 1) * BLOCK, (blast.y - 1) * BLOCK, 3 * BLOCK, 3 * BLOCK);
+  ctx.globalAlpha = 1;
+}
+
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
   const color = (theme === 'light' ? COLORS_LIGHT : COLORS)[colorIndex];
   context.globalAlpha = alpha ?? 1;
+  if (colorIndex === BOMB) {
+    drawBomb(context, x, y, color, size);
+    context.globalAlpha = 1;
+    return;
+  }
   context.fillStyle = color;
   context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
   // highlight
@@ -243,6 +314,8 @@ function draw() {
   for (let r = 0; r < current.shape.length; r++)
     for (let c = 0; c < current.shape[r].length; c++)
       drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+
+  drawBlast();
 }
 
 function drawNext() {
@@ -306,6 +379,8 @@ function init() {
   gameOver = false;
   dropInterval = 1000;
   dropAccum = 0;
+  bombPending = false;
+  blast = null;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
