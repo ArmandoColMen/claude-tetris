@@ -26,7 +26,8 @@ All logic lives in `game.js`, a classic (non-module) script loaded at the end of
 - **Movement** always goes through `collide(shape, x, y)` before changing `current`. Rotation replaces `current.shape` with a new matrix and tries horizontal kicks only (not SRS).
 - **Piece lifecycle:** gravity (`loop`), `softDrop()` and `hardDrop()` all converge on `lockPiece()` → `merge()` → `clearLines()` → `spawn()`. `spawn()` calls `endGame()` if the new piece collides.
 - **Rendering:** `loop()` redraws the whole board every frame via `draw()`, so input handlers only mutate state. The next-piece preview and the HUD are not redrawn per frame: `drawNext()` runs from `spawn()`, and score, line or level changes need `updateHUD()`.
-- **Loop control:** `animId` holds the pending `requestAnimationFrame`. Pause and game over stop the loop by cancelling it; `loop()` itself does not check `paused` or `gameOver`.
+- **Loop control:** `animId` holds the pending `requestAnimationFrame`. Pause and game over stop the loop by cancelling it. A gravity lock can end the game inside `loop()`, where cancelling the running frame has no effect, so `loop()` also returns early on `gameOver`; it does not check `paused`.
+- **Game over frame:** `endGame()` calls `draw()` once to paint the final stack. While `gameOver` is set, `draw()` skips the ghost and current piece and `drawNext()` leaves the preview empty.
 - **Overlay:** pause and game over share one `#overlay` element, toggled with the `hidden` class.
 
 ## Coupled values
