@@ -16,6 +16,7 @@ const COLORS = [
   '#bdbdbd', // Tuerca - steel gray
   '#eceff1', // Bomba - near white
   '#ffee00', // Rayo - electric yellow
+  '#ff4081', // Gravedad - pink
 ];
 
 // Paleta más saturada para el tema claro (los pasteles no contrastan sobre fondo claro)
@@ -31,6 +32,7 @@ const COLORS_LIGHT = [
   '#616161', // Tuerca
   '#212121', // Bomba
   '#3d5afe', // Rayo
+  '#d81b60', // Gravedad
 ];
 
 const PIECES = [
@@ -45,6 +47,7 @@ const PIECES = [
   [[8,8,8],[8,0,8],[8,8,8]],                  // Tuerca (centro vacío)
   [[9]],                                       // Bomba
   [[10]],                                      // Rayo
+  [[11]],                                      // Gravedad
 ];
 
 const NUT = 8;           // las piezas normales son los índices 1..NUT-1
@@ -56,7 +59,10 @@ const BOMB_EVERY = 5;
 const LIGHTNING = 10;      // no sale al azar: aparece cada LIGHTNING_EVERY líneas
 const LIGHTNING_EVERY = 8;
 
-const BLAST_MS = 250; // duración del destello de la bomba y del rayo
+const GRAVITY = 11;       // no sale al azar: aparece cada GRAVITY_EVERY líneas
+const GRAVITY_EVERY = 12;
+
+const BLAST_MS = 250; // duración del destello de las piezas especiales
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
@@ -153,20 +159,25 @@ function merge() {
         board[current.y + r][current.x + c] = current.shape[r][c];
 }
 
+// Deja caer los bloques de la columna c, desde la fila `from` hacia arriba, hasta apoyarse
+function dropColumn(c, from) {
+  for (let r = from; r >= 0; r--) {
+    if (!board[r][c]) continue;
+    let to = r;
+    while (to + 1 < ROWS && !board[to + 1][c]) to++;
+    const cell = board[r][c];
+    board[r][c] = 0;
+    board[to][c] = cell;
+  }
+}
+
 // Vacía el 3×3 centrado en (x, y) y deja caer los bloques que quedaban encima
 function explode(x, y) {
   const top = Math.max(0, y - 1), bottom = Math.min(ROWS - 1, y + 1);
   const left = Math.max(0, x - 1), right = Math.min(COLS - 1, x + 1);
   for (let c = left; c <= right; c++) {
     for (let r = top; r <= bottom; r++) board[r][c] = 0;
-    for (let r = top - 1; r >= 0; r--) {
-      if (!board[r][c]) continue;
-      let to = r;
-      while (to + 1 < ROWS && !board[to + 1][c]) to++;
-      const cell = board[r][c];
-      board[r][c] = 0;
-      board[to][c] = cell;
-    }
+    dropColumn(c, top - 1);
   }
   blast = { x: x - 1, y: y - 1, w: 3, h: 3, color: '#ff7043', start: performance.now() };
 }
@@ -187,6 +198,14 @@ function strike(x, y, vertical) {
   blast = { ...lightningArea(x, y, vertical), color: pieceColor(LIGHTNING), start: performance.now() };
 }
 
+// Compacta el tablero: los bloques de cada columna caen hasta que no quedan huecos debajo
+function compact() {
+  const top = board.findIndex(row => row.some(v => v !== 0));
+  if (top === -1) return; // tablero vacío
+  for (let c = 0; c < COLS; c++) dropColumn(c, ROWS - 1);
+  blast = { x: 0, y: top, w: COLS, h: ROWS - top, color: pieceColor(GRAVITY), start: performance.now() };
+}
+
 function clearLines() {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
@@ -200,9 +219,9 @@ function clearLines() {
   if (cleared) {
     const linesBefore = lines;
     lines += cleared;
-    for (const [type, every] of [[BOMB, BOMB_EVERY], [LIGHTNING, LIGHTNING_EVERY]])
+    for (const [type, every] of [[BOMB, BOMB_EVERY], [LIGHTNING, LIGHTNING_EVERY], [GRAVITY, GRAVITY_EVERY]])
       if (Math.floor(lines / every) > Math.floor(linesBefore / every)) specialQueue.push(type);
-    // una explosión puede completar más de 4 líneas a la vez
+    // la bomba y la gravedad pueden completar más de 4 líneas a la vez
     score += LINE_SCORES[Math.min(cleared, LINE_SCORES.length - 1)] * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
@@ -236,6 +255,7 @@ function softDrop() {
 function lockPiece() {
   if (current.type === BOMB) explode(current.x, current.y);
   else if (current.type === LIGHTNING) strike(current.x, current.y, current.vertical);
+  else if (current.type === GRAVITY) compact();
   else merge();
   clearLines();
   spawn();
@@ -289,6 +309,19 @@ function drawLightning(context, x, y, color, size) {
   context.fill();
 }
 
+function drawGravity(context, x, y, color, size) {
+  // flecha hacia abajo sobre una base
+  const points = [[0.38, 0.08], [0.62, 0.08], [0.62, 0.4], [0.84, 0.4], [0.5, 0.74], [0.16, 0.4], [0.38, 0.4]];
+  context.fillStyle = color;
+  context.beginPath();
+  for (const [px, py] of points) context.lineTo((x + px) * size, (y + py) * size);
+  context.closePath();
+  context.fill();
+  context.fillRect((x + 0.14) * size, (y + 0.82) * size, size * 0.72, size * 0.1);
+}
+
+const SPECIAL_DRAW = { [BOMB]: drawBomb, [LIGHTNING]: drawLightning, [GRAVITY]: drawGravity };
+
 function drawBlast() {
   if (!blast) return;
   const t = (performance.now() - blast.start) / BLAST_MS;
@@ -303,9 +336,8 @@ function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
   const color = pieceColor(colorIndex);
   context.globalAlpha = alpha ?? 1;
-  if (colorIndex === BOMB || colorIndex === LIGHTNING) {
-    const drawSpecial = colorIndex === BOMB ? drawBomb : drawLightning;
-    drawSpecial(context, x, y, color, size);
+  if (SPECIAL_DRAW[colorIndex]) {
+    SPECIAL_DRAW[colorIndex](context, x, y, color, size);
     context.globalAlpha = 1;
     return;
   }
