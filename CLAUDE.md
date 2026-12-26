@@ -32,10 +32,14 @@ All logic lives in `game.js`, a classic (non-module) script loaded at the end of
 - **Rendering:** `loop()` redraws the whole board every frame via `draw()`, so input handlers only mutate state. The next-piece preview and the HUD are not redrawn per frame: `drawNext()` runs from `spawn()`, and score, line or level changes need `updateHUD()`.
 - **Loop control:** `animId` holds the pending `requestAnimationFrame`. Pause and game over stop the loop by cancelling it. A gravity lock can end the game inside `loop()`, where cancelling the running frame has no effect, so `loop()` also returns early on `gameOver`; it does not check `paused`.
 - **Game over frame:** `endGame()` calls `draw()` once to paint the final stack. While `gameOver` is set, `draw()` skips the ghost and current piece and `drawNext()` leaves the preview empty.
+- **Skins:** each `SKINS` entry has `dark`/`light` palettes and a `drawCell()`; `glow` and `darkOnly` are optional. `pieceColor()` and `drawBlock()` delegate to the active `skin`, and special pieces keep their `SPECIAL_DRAW` icon in every skin. Palette colors must be `#rrggbb` (`drawCellNeon()` appends an alpha). Skins with `glow` are painted once per piece type by `glowSprite()` on an offscreen canvas, because `shadowBlur` on every cell and frame is too slow; the visible canvases never set `shadowBlur`. In the other skins `drawCell()` runs with `globalAlpha` already set (0.2 for the ghost). Retro uses `COLORS` and `COLORS_LIGHT`.
+- **Skin and theme:** `theme` is the visible theme and `preferredTheme` the user's choice; they differ only in a `darkOnly` skin (Neon), which disables `#theme-toggle` without touching the stored preference. After `setSkin()`, call `applyTheme(preferredTheme)` so that the theme, `gridColor` and the button follow. The `<head>` script sets `data-skin` and `data-theme` from `localStorage` (keys `skin` and `theme`) before the first paint; `data-theme` can be `light` in Neon until `game.js` runs, so the Neon CSS must redefine every variable.
 - **Overlay:** pause and game over share one `#overlay` element, toggled with the `hidden` class.
 
 ## Coupled values
 
+- A new piece type needs a color at its index in every `SKINS` palette, besides `COLORS` and `COLORS_LIGHT`.
+- A new skin needs its `SKINS` entry, an `<option>` in `#skin-select` with the same key, and `:root[data-skin="..."]` blocks in `style.css` (dark, plus `[data-theme="light"]` unless `darkOnly`) after the base theme blocks. A new CSS color variable must be defined in every skin block.
 - Changing `COLS`, `ROWS` or `BLOCK` requires updating `width`/`height` of `<canvas id="board">` in `index.html` (`COLS × BLOCK` by `ROWS × BLOCK`).
 - The base speed of `1000` ms appears in both `init()` and the level formula in `clearLines()`.
 - The README documents controls, scoring, the speed formula and tunable constants; keep it in sync when those change.
