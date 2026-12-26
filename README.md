@@ -46,6 +46,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- Cuatro **skins** (Retro, Neon, Pastel y Pixel art) que cambian la apariencia completa sin recargar la página.
 
 ---
 
@@ -92,6 +93,19 @@ Después abre `http://localhost:8000` en el navegador.
 
 Además, el botón **☀ Claro / ☾ Oscuro** (esquina superior derecha) alterna entre tema oscuro (por defecto) y claro. La preferencia se guarda en `localStorage` (clave `theme`) y se aplica antes del primer pintado para evitar parpadeo. En modo claro el tablero usa una paleta de piezas más saturada (`COLORS_LIGHT`).
 
+### Skins
+
+El selector que hay bajo el botón de tema cambia los colores de toda la página y la forma de dibujar los bloques, también en pausa o en game over:
+
+| Skin          | Bloques                                                  | Tema           |
+| ------------- | -------------------------------------------------------- | -------------- |
+| **Retro**     | Cuadrados de color plano (por defecto)                   | Oscuro y claro |
+| **Neon**      | Contorno luminoso con `shadowBlur` sobre fondo negro     | Solo oscuro    |
+| **Pastel**    | Colores suaves y esquinas redondeadas                    | Oscuro y claro |
+| **Pixel art** | Textura de 10 × 10 píxeles sobre cada bloque             | Oscuro y claro |
+
+La preferencia se guarda en `localStorage` (clave `skin`); un valor desconocido equivale a Retro. Neon deshabilita el botón de tema, pero conserva la preferencia guardada y la recupera al cambiar de skin.
+
 ---
 
 ## Cómo funciona
@@ -126,7 +140,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Gravedad** (`compact`): tampoco se escribe en el tablero. Deja caer los bloques de todas las columnas y después `clearLines` elimina las líneas que se hayan completado.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual (más de 4 líneas a la vez puntúan como 4); el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
-- **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
+- **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2` (el doble en las skins con resplandor).
 
 ### Flujo del juego
 
@@ -185,6 +199,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
 | `COLORS`       | Paleta de colores por tipo de pieza      | 11 colores            |
 | `COLORS_LIGHT` | Paleta de piezas para el tema claro      | 11 colores            |
+| `SKINS`        | Paletas y función de dibujo de cada skin | 4 skins               |
 | `NUT_CHANCE`   | Probabilidad de que salga la tuerca (0–1) | `0.04`               |
 | `BOMB_EVERY`   | Líneas eliminadas entre bombas           | `5`                   |
 | `LIGHTNING_EVERY` | Líneas eliminadas entre rayos         | `8`                   |
@@ -193,6 +208,12 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
+
+Para añadir una skin:
+
+1. Crea su entrada en `SKINS` con `dark` y `light` (11 colores `#rrggbb` cada una, con `null` en el índice 0) y `drawCell(context, px, py, size, color)`, que dibuja una celda desde su esquina en píxeles. Opcionalmente, `glow` añade resplandor y `darkOnly: true` prescinde del tema claro (y de la paleta `light`).
+2. Añade su `<option>` a `#skin-select` en `index.html`, con la misma clave.
+3. Define las variables de color en `style.css` con `:root[data-skin="clave"]` y, si tiene tema claro, `:root[data-skin="clave"][data-theme="light"]`.
 
 ---
 

@@ -78,13 +78,17 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeBtn = document.getElementById('theme-toggle');
+const skinSelect = document.getElementById('skin-select');
 
-let theme = 'dark';
+let theme = 'dark';          // tema visible
+let preferredTheme = 'dark'; // el elegido por el usuario; una skin darkOnly puede no usarlo
 let gridColor = '#22222e';
 let blockHighlight = 'rgba(255,255,255,0.12)';
 
 function applyTheme(t) {
-  theme = t === 'light' ? 'light' : 'dark';
+  const { darkOnly = false } = SKINS[skin];
+  preferredTheme = t === 'light' ? 'light' : 'dark';
+  theme = darkOnly ? 'dark' : preferredTheme;
   document.documentElement.dataset.theme = theme;
   gridColor = getComputedStyle(document.documentElement).getPropertyValue('--grid').trim() || gridColor;
   blockHighlight = theme === 'light' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.12)';
@@ -92,6 +96,181 @@ function applyTheme(t) {
   themeBtn.setAttribute('aria-pressed', String(isLight));
   themeBtn.setAttribute('aria-label', isLight ? 'Tema oscuro' : 'Tema claro');
   themeBtn.textContent = isLight ? '☾ Oscuro' : '☀ Claro';
+  themeBtn.disabled = darkOnly;
+  themeBtn.title = darkOnly ? 'Esta skin solo tiene tema oscuro' : '';
+}
+
+// Texturas de 10×10 "píxeles": L = luz, D = sombra, . = color base
+const PIXEL_TEXTURE = [
+  'LLLLLLLLLD',
+  'L........D',
+  'L.LL...D.D',
+  'L.L...D..D',
+  'L....D.D.D',
+  'L.D.D....D',
+  'L..D...L.D',
+  'L.D...LL.D',
+  'L........D',
+  'DDDDDDDDDD',
+];
+
+function drawCellRetro(context, px, py, size, color) {
+  context.fillStyle = color;
+  context.fillRect(px + 1, py + 1, size - 2, size - 2);
+  // highlight
+  context.fillStyle = blockHighlight;
+  context.fillRect(px + 1, py + 1, size - 2, 4);
+}
+
+function drawCellNeon(context, px, py, size, color) {
+  // tubo de luz: el contorno usa el shadowBlur que activa glowSprite()
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  for (let i = 0; i < 2; i++) // dos pasadas refuerzan el resplandor
+    context.strokeRect(px + 4, py + 4, size - 8, size - 8);
+  context.shadowBlur = 0;
+  context.fillStyle = color + '59'; // relleno translúcido (35 %)
+  context.fillRect(px + 5, py + 5, size - 10, size - 10);
+}
+
+function roundedPath(context, x, y, w, h, radius) {
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.arcTo(x + w, y, x + w, y + h, radius);
+  context.arcTo(x + w, y + h, x, y + h, radius);
+  context.arcTo(x, y + h, x, y, radius);
+  context.arcTo(x, y, x + w, y, radius);
+  context.closePath();
+}
+
+function drawCellPastel(context, px, py, size, color) {
+  context.fillStyle = color;
+  roundedPath(context, px + 1, py + 1, size - 2, size - 2, size * 0.27);
+  context.fill();
+  // borde suave que separa el bloque del fondo claro
+  context.strokeStyle = 'rgba(60,40,90,0.22)';
+  context.lineWidth = 1.5;
+  context.stroke();
+  // brillo
+  context.fillStyle = 'rgba(255,255,255,0.4)';
+  roundedPath(context, px + size * 0.24, py + size * 0.15, size * 0.52, size * 0.13, size * 0.065);
+  context.fill();
+}
+
+function drawCellPixel(context, px, py, size, color) {
+  const dot = size / PIXEL_TEXTURE.length;
+  context.fillStyle = color;
+  context.fillRect(px, py, size, size);
+  for (const [tone, style] of [['L', 'rgba(255,255,255,0.4)'], ['D', 'rgba(0,0,0,0.35)']]) {
+    context.fillStyle = style;
+    context.beginPath();
+    PIXEL_TEXTURE.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++)
+        if (row[c] === tone) context.rect(px + c * dot, py + r * dot, dot, dot);
+    });
+    context.fill();
+  }
+}
+
+// Cada skin define sus paletas (mismos índices que PIECES) y cómo se dibuja una celda.
+// Opcionales: glow (radio del resplandor, en fracción de celda) y darkOnly (sin tema claro).
+// Los colores van en formato #rrggbb. El resto de la página se colorea en style.css con [data-skin].
+const SKINS = {
+  retro: {
+    dark: COLORS,
+    light: COLORS_LIGHT,
+    drawCell: drawCellRetro,
+  },
+  neon: {
+    darkOnly: true,
+    glow: 0.45,
+    dark: [
+      null,
+      '#00e5ff', // I
+      '#ffd000', // O
+      '#b84dff', // T
+      '#39ff14', // S
+      '#ff3131', // Z
+      '#4d7cff', // J
+      '#ff8c00', // L
+      '#8fa0ba', // Tuerca
+      '#ffffff', // Bomba
+      '#e6ff4d', // Rayo
+      '#ff2bd6', // Gravedad
+    ],
+    drawCell: drawCellNeon,
+  },
+  pastel: {
+    dark: [
+      null,
+      '#a0e4ee', // I
+      '#fff0a3', // O
+      '#d3b0f5', // T
+      '#aee8b3', // S
+      '#f79d9c', // Z
+      '#9dbcf7', // J
+      '#fbc68c', // L
+      '#b0adbf', // Tuerca
+      '#ffffff', // Bomba
+      '#ddf55c', // Rayo
+      '#ff94c8', // Gravedad
+    ],
+    light: [
+      null,
+      '#63c3d1', // I
+      '#dcb02f', // O
+      '#b088e0', // T
+      '#79c588', // S
+      '#e87f7d', // Z
+      '#7a9fe8', // J
+      '#ee9f58', // L
+      '#a09db0', // Tuerca
+      '#5c5670', // Bomba
+      '#a3ad1f', // Rayo
+      '#e46aa8', // Gravedad
+    ],
+    drawCell: drawCellPastel,
+  },
+  pixel: {
+    dark: [
+      null,
+      '#41c7e8', // I
+      '#ffcd45', // O
+      '#a352d6', // T
+      '#38b764', // S
+      '#d83a4e', // Z
+      '#3f70e6', // J
+      '#ef7d3c', // L
+      '#94a3b5', // Tuerca
+      '#f4f4f4', // Bomba
+      '#e4f04e', // Rayo
+      '#ff77c0', // Gravedad
+    ],
+    light: [
+      null,
+      '#1597b5', // I
+      '#dd9d00', // O
+      '#7a3aa8', // T
+      '#2d8a45', // S
+      '#c22e3e', // Z
+      '#2b50b8', // J
+      '#d8601a', // L
+      '#66707c', // Tuerca
+      '#1f2233', // Bomba
+      '#7a7a00', // Rayo
+      '#d13a90', // Gravedad
+    ],
+    drawCell: drawCellPixel,
+  },
+};
+
+let skin = 'retro';
+
+// No vuelve a aplicar el tema: hay que llamar después a applyTheme()
+function setSkin(name) {
+  skin = Object.keys(SKINS).includes(name) ? name : 'retro';
+  document.documentElement.dataset.skin = skin;
+  skinSelect.value = skin;
 }
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
@@ -277,7 +456,7 @@ function updateHUD() {
 }
 
 function pieceColor(type) {
-  return (theme === 'light' ? COLORS_LIGHT : COLORS)[type];
+  return SKINS[skin][theme][type];
 }
 
 function drawBomb(context, x, y, color, size) {
@@ -332,20 +511,39 @@ function drawBlast() {
   ctx.globalAlpha = 1;
 }
 
+function drawCellOrIcon(context, x, y, colorIndex, size) {
+  const color = pieceColor(colorIndex);
+  if (SPECIAL_DRAW[colorIndex]) SPECIAL_DRAW[colorIndex](context, x, y, color, size);
+  else SKINS[skin].drawCell(context, x * size, y * size, size, color);
+}
+
+// shadowBlur es caro: cada bloque con resplandor se pinta una vez en un canvas aparte y se reutiliza
+const glowSprites = {};
+
+function glowSprite(colorIndex, size) {
+  const key = [skin, theme, colorIndex, size].join('-');
+  if (!glowSprites[key]) {
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = size * 2; // media celda de margen para el resplandor
+    const spriteCtx = sprite.getContext('2d');
+    spriteCtx.shadowColor = pieceColor(colorIndex);
+    spriteCtx.shadowBlur = size * SKINS[skin].glow;
+    drawCellOrIcon(spriteCtx, 0.5, 0.5, colorIndex, size);
+    glowSprites[key] = sprite;
+  }
+  return glowSprites[key];
+}
+
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = pieceColor(colorIndex);
   context.globalAlpha = alpha ?? 1;
-  if (SPECIAL_DRAW[colorIndex]) {
-    SPECIAL_DRAW[colorIndex](context, x, y, color, size);
-    context.globalAlpha = 1;
-    return;
+  if (SKINS[skin].glow) {
+    // el fantasma es casi todo contorno: con el alpha normal apenas se ve sobre negro
+    if (alpha) context.globalAlpha = Math.min(1, alpha * 2);
+    context.drawImage(glowSprite(colorIndex, size), (x - 0.5) * size, (y - 0.5) * size);
+  } else {
+    drawCellOrIcon(context, x, y, colorIndex, size);
   }
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = blockHighlight;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
   context.globalAlpha = 1;
 }
 
@@ -507,5 +705,32 @@ themeBtn.addEventListener('click', () => {
   drawNext();
 });
 
+skinSelect.addEventListener('change', () => {
+  setSkin(skinSelect.value);
+  applyTheme(preferredTheme);
+  try { localStorage.setItem('skin', skin); } catch (e) { /* almacenamiento bloqueado */ }
+  skinSelect.blur(); // devuelve las flechas y Space al juego
+  draw();
+  drawNext();
+});
+
+// Cerrar la lista sin cambiar de skin no emite ningún evento y deja el foco en el selector
+let skinFocusedByPointer = false;
+skinSelect.addEventListener('pointerdown', () => { skinFocusedByPointer = true; });
+skinSelect.addEventListener('blur', () => { skinFocusedByPointer = false; });
+
+// Con el foco en el selector las teclas eligen skin y no mueven la pieza, salvo que se
+// llegara con el ratón y la lista ya esté cerrada: entonces la tecla es para el juego
+skinSelect.addEventListener('keydown', e => {
+  if (skinFocusedByPointer && CSS.supports('selector(:open)') && !skinSelect.matches(':open')) {
+    e.preventDefault();
+    skinSelect.blur();
+    return;
+  }
+  e.stopPropagation();
+  if (e.code === 'Escape') skinSelect.blur();
+});
+
+setSkin(document.documentElement.dataset.skin);
 applyTheme(document.documentElement.dataset.theme);
 init();
