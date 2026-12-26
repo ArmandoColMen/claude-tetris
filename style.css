@@ -205,6 +205,94 @@ kbd {
   background: var(--accent-hover);
 }
 
+/* ---- Menú de pausa ---- */
+.pause-box {
+  width: 240px;
+  padding: 24px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.pause-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  text-indent: 4px;
+  color: var(--accent);
+}
+
+.menu-btn,
+.level-btn {
+  background: var(--kbd-bg);
+  color: var(--text);
+  border: 1px solid var(--kbd-border);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.menu-btn {
+  width: 100%;
+  padding: 10px 16px;
+}
+
+.level-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.menu-btn:hover,
+.level-btn:hover {
+  border-color: var(--accent);
+}
+
+.menu-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--btn-text);
+}
+
+.menu-btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.level-btn[aria-disabled="true"] {
+  opacity: 0.4;
+  border-color: var(--kbd-border);
+  cursor: default;
+}
+
+.menu-btn:focus-visible,
+.level-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.start-level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.start-level-value {
+  min-width: 24px;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pause-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 /* ---- Selector de tema ---- */
 .theme-toggle {
   position: fixed;

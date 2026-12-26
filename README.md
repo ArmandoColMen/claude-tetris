@@ -45,7 +45,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de pausa** con reanudar, reiniciar, lista de controles y selector de **nivel inicial** (1–10).
+- **Game Over** con opción de reinicio.
 
 ---
 
@@ -88,7 +89,9 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario (con el rayo, alternar entre fila y columna) |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
-| `P`       | Pausar / reanudar                 |
+| `P` o `Esc` | Abrir / cerrar el menú de pausa |
+
+Con el menú de pausa abierto, las teclas de juego no mueven la pieza (`Espacio` tampoco activa **Reanudar**: usa `Enter`, `P` o `Esc`); si al reanudar sigues manteniendo alguna, se ignora hasta que la sueltes. El **nivel inicial** elegido en el menú se aplica en la próxima partida (nunca a la actual) y dura hasta recargar la página.
 
 Además, el botón **☀ Claro / ☾ Oscuro** (esquina superior derecha) alterna entre tema oscuro (por defecto) y claro. La preferencia se guarda en `localStorage` (clave `theme`) y se aplica antes del primer pintado para evitar parpadeo. En modo claro el tablero usa una paleta de piezas más saturada (`COLORS_LIGHT`).
 
@@ -104,7 +107,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un menú de pausa (`#pause-menu`) y un overlay para **GAME OVER** (`#overlay`).
 
 ### 2. `style.css`
 
@@ -125,7 +128,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Rayo** (`strike`): tampoco se escribe en el tablero. En modo fila elimina la fila donde se fija y baja las de encima; en modo columna vacía la columna entera.
 - **Gravedad** (`compact`): tampoco se escribe en el tablero. Deja caer los bloques de todas las columnas y después `clearLines` elimina las líneas que se hayan completado.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual (más de 4 líneas a la vez puntúan como 4); el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
-- **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Nivel y velocidad**: la partida empieza en el nivel inicial elegido y sube uno cada 10 líneas; `dropSpeed` calcula la velocidad de caída como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
@@ -143,7 +146,7 @@ init()
      ├─ draw()  (grid + tablero + ghost + pieza actual)
      └─ requestAnimationFrame(loop)
 
-   keydown → mover / rotar / soft-drop / hard-drop / pausa
+   keydown → mover / rotar / soft-drop / hard-drop / menú de pausa
 ```
 
 Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
@@ -190,7 +193,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `LIGHTNING_EVERY` | Líneas eliminadas entre rayos         | `8`                   |
 | `GRAVITY_EVERY` | Líneas eliminadas entre gravedades      | `12`                  |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
-| `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+| `MAX_START_LEVEL` | Nivel inicial máximo del menú de pausa | `10`                 |
+| `dropSpeed()`  | Fórmula de la velocidad de caída en ms   | `1000` en el nivel 1  |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 
