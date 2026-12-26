@@ -21,7 +21,7 @@ Changes are verified by playing in the browser.
 
 All logic lives in `game.js`, a classic (non-module) script loaded at the end of `<body>`. It looks up DOM elements by ID at load time and calls `init()` immediately, so renaming an ID in `index.html` breaks it.
 
-- **State** is a set of module-level `let` variables (`board`, `current`, `next`, `score`, `paused`, `gameOver`, ...). `init()` sets them all and doubles as the restart handler, so any new state must be reset there.
+- **State** is a set of module-level `let` variables (`board`, `current`, `next`, `score`, `paused`, `gameOver`, ...). `init()` sets them all and doubles as the restart handler, so any new state must be reset there. The exception is `startLevel`, a preference for the next game that lasts until reload; `init()` copies it to `baseLevel`, and the running game computes its level from `baseLevel` so changing the selector never affects it.
 - **Cell values are piece types.** `0` is empty; `1`-`11` index `PIECES`, `COLORS` and `COLORS_LIGHT` (index 0 is `null` in each); `8` is the "tuerca", a 3x3 ring with an empty center; `9` is the "bomba", `10` the "rayo" and `11` the "gravedad", single cells that never reach the board. The numbers inside each `PIECES` matrix must equal that piece's index, because `merge()` copies them to the board and `drawBlock()` uses them as color indices. `randomPiece()` picks the tuerca with probability `NUT_CHANCE` and the other pieces uniformly; it assumes the regular pieces are `1` to `NUT - 1`, so add new regular pieces before the tuerca and update the hardcoded `NUT`, `BOMB`, `LIGHTNING` and `GRAVITY` indices (and the numbers in their matrices).
 - **Movement** always goes through `collide(shape, x, y)` before changing `current`. Rotation replaces `current.shape` with a new matrix and tries horizontal kicks only (not SRS).
 - **Piece lifecycle:** gravity (`loop`), `softDrop()` and `hardDrop()` all converge on `lockPiece()` → `merge()` → `clearLines()` → `spawn()`. `spawn()` calls `endGame()` if the new piece collides.
@@ -32,10 +32,11 @@ All logic lives in `game.js`, a classic (non-module) script loaded at the end of
 - **Rendering:** `loop()` redraws the whole board every frame via `draw()`, so input handlers only mutate state. The next-piece preview and the HUD are not redrawn per frame: `drawNext()` runs from `spawn()`, and score, line or level changes need `updateHUD()`.
 - **Loop control:** `animId` holds the pending `requestAnimationFrame`. Pause and game over stop the loop by cancelling it. A gravity lock can end the game inside `loop()`, where cancelling the running frame has no effect, so `loop()` also returns early on `gameOver`; it does not check `paused`.
 - **Game over frame:** `endGame()` calls `draw()` once to paint the final stack. While `gameOver` is set, `draw()` skips the ghost and current piece and `drawNext()` leaves the preview empty.
-- **Overlay:** pause and game over share one `#overlay` element, toggled with the `hidden` class.
+- **Overlays:** `#pause-menu` (pause) and `#overlay` (game over) are separate elements, toggled with the `hidden` class. `togglePause()` opens and closes the menu and does nothing on `gameOver`; `init()` hides both.
+- **Keyboard gate:** the `keydown` listener first calls `handleMenuKey()`, which handles `P`/`Escape` and swallows every key while `paused` or `gameOver` (including `Space` on the auto-focused resume button, so a reflex hard drop does not resume). It also ignores the auto-repeat of keys that are not in `liveKeys` (pressed while playing); `closePauseMenu()` empties that set, so a key held through resume or restart does nothing until released.
 
 ## Coupled values
 
 - Changing `COLS`, `ROWS` or `BLOCK` requires updating `width`/`height` of `<canvas id="board">` in `index.html` (`COLS × BLOCK` by `ROWS × BLOCK`).
-- The base speed of `1000` ms appears in both `init()` and the level formula in `clearLines()`.
+- The speed formula and its `1000` ms base live only in `dropSpeed()`, used by `init()` and `clearLines()`; the README repeats the formula.
 - The README documents controls, scoring, the speed formula and tunable constants; keep it in sync when those change.

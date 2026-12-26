@@ -66,6 +66,15 @@ const BLAST_MS = 250; // duración del destello de las piezas especiales
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+const MAX_START_LEVEL = 10;
+let startLevel = 1; // preferencia para la próxima partida: init() no la reinicia
+let baseLevel;      // nivel con el que empezó la partida en curso
+
+// Milisegundos entre bajadas automáticas de la pieza
+function dropSpeed(level) {
+  return Math.max(100, 1000 - (level - 1) * 90);
+}
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -223,8 +232,8 @@ function clearLines() {
       if (Math.floor(lines / every) > Math.floor(linesBefore / every)) specialQueue.push(type);
     // la bomba y la gravedad pueden completar más de 4 líneas a la vez
     score += LINE_SCORES[Math.min(cleared, LINE_SCORES.length - 1)] * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    level = baseLevel + Math.floor(lines / 10);
+    dropInterval = dropSpeed(level);
     updateHUD();
   }
 }
@@ -424,15 +433,76 @@ function togglePause() {
   if (gameOver) return;
   paused = !paused;
   if (!paused) {
+    closePauseMenu();
     lastTime = performance.now();
     loop(lastTime);
   } else {
     cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
+    openPauseMenu();
   }
 }
+
+// ---- Menú de pausa ----
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const pauseControls = document.getElementById('pause-controls');
+const levelDownBtn = document.getElementById('level-down');
+const levelUpBtn = document.getElementById('level-up');
+const startLevelEl = document.getElementById('start-level');
+
+// Teclas cuya pulsación empezó con el juego en marcha: solo ellas pueden auto-repetirse
+const liveKeys = new Set();
+
+function openPauseMenu() {
+  showControls(false);
+  pauseMenu.classList.remove('hidden');
+  resumeBtn.focus();
+}
+
+function closePauseMenu() {
+  liveKeys.clear();
+  if (pauseMenu.contains(document.activeElement)) document.activeElement.blur();
+  pauseMenu.classList.add('hidden');
+}
+
+function showControls(visible) {
+  pauseControls.hidden = !visible;
+  controlsBtn.setAttribute('aria-expanded', String(visible));
+  controlsBtn.textContent = visible ? 'Ocultar controles' : 'Ver controles';
+}
+
+function setStartLevel(value) {
+  startLevel = Math.min(MAX_START_LEVEL, Math.max(1, value));
+  startLevelEl.textContent = startLevel;
+  // aria-disabled en vez de disabled: así el botón no pierde el foco al llegar al límite
+  levelDownBtn.setAttribute('aria-disabled', String(startLevel === 1));
+  levelUpBtn.setAttribute('aria-disabled', String(startLevel === MAX_START_LEVEL));
+}
+
+// Devuelve true si la tecla no debe llegar al juego
+function handleMenuKey(e) {
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (!e.repeat) togglePause();
+    return true;
+  }
+  // Reanudar recibe el foco al abrir: un Space pulsado por reflejo no debe activarlo (Enter sí)
+  if (paused && e.code === 'Space' && e.target === resumeBtn) e.preventDefault();
+  if (paused || gameOver) return true;
+  if (!e.repeat) liveKeys.add(e.code);
+  if (liveKeys.has(e.code)) return false;
+  // sigue pulsada desde antes de reanudar: se ignora hasta que se suelte
+  if (e.code === 'Space') e.preventDefault(); // evita el scroll de la página
+  return true;
+}
+
+resumeBtn.addEventListener('click', togglePause);
+pauseRestartBtn.addEventListener('click', init);
+controlsBtn.addEventListener('click', () => showControls(pauseControls.hidden));
+levelDownBtn.addEventListener('click', () => setStartLevel(startLevel - 1));
+levelUpBtn.addEventListener('click', () => setStartLevel(startLevel + 1));
+setStartLevel(startLevel);
 
 function loop(ts) {
   const dt = ts - lastTime;
@@ -455,10 +525,11 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  baseLevel = startLevel;
+  level = baseLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = dropSpeed(level);
   dropAccum = 0;
   specialQueue = [];
   blast = null;
@@ -467,12 +538,13 @@ function init() {
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  closePauseMenu();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP') { togglePause(); return; }
+  if (handleMenuKey(e)) return;
   if (paused || gameOver) return;
   switch (e.code) {
     case 'ArrowLeft':
