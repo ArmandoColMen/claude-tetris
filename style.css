@@ -187,6 +187,152 @@ kbd {
   color: var(--accent);
 }
 
+/* ---- Records ---- */
+.records {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.records.hidden,
+.records-empty.hidden,
+.name-form.hidden {
+  display: none;
+}
+
+.records-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--text);
+}
+
+.records-list {
+  list-style: none;
+  width: 100%;
+}
+
+.records-list li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.records-list li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.records-list li span:last-child {
+  font-family: 'Courier New', Courier, monospace;
+  font-weight: 700;
+}
+
+.records-list li.current {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.records-empty,
+.records-best {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.records-best strong {
+  color: var(--text);
+}
+
+.records-reset {
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.records-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.records-reset.armed {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.name-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.name-row {
+  display: flex;
+  gap: 8px;
+}
+
+#name-input {
+  width: 160px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 14px;
+  font-family: inherit;
+  user-select: text;
+}
+
+#play-btn,
+.name-row button {
+  background: var(--accent);
+  color: var(--btn-text);
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+#play-btn {
+  margin-top: 8px;
+  padding: 10px 28px;
+  letter-spacing: 1px;
+}
+
+#play-btn:hover,
+.name-row button:hover {
+  background: var(--accent-hover);
+}
+
+#name-input:focus-visible,
+#play-btn:focus-visible,
+.name-row button:focus-visible,
+.records-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 #restart-btn {
   margin-top: 8px;
   background: var(--accent);

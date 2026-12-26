@@ -46,6 +46,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Pantalla de inicio** con los records y el botón **Jugar**.
+- **Records locales**: top 5 de puntuaciones con nombre, mejor combo y líneas máximas.
 
 ---
 
@@ -92,6 +94,14 @@ Después abre `http://localhost:8000` en el navegador.
 
 Además, el botón **☀ Claro / ☾ Oscuro** (esquina superior derecha) alterna entre tema oscuro (por defecto) y claro. La preferencia se guarda en `localStorage` (clave `theme`) y se aplica antes del primer pintado para evitar parpadeo. En modo claro el tablero usa una paleta de piezas más saturada (`COLORS_LIGHT`).
 
+### Records
+
+La tabla aparece en la pantalla de inicio y en la de **GAME OVER**, y se guarda en `localStorage` (clave `records`). Si el almacenamiento está bloqueado, los records duran hasta cerrar o recargar la página.
+
+- Si la puntuación entra en el **top 5**, su fila se resalta y se pide un nombre de hasta 12 caracteres (`Enter` o **Guardar**; vacío equivale a «Anónimo»). **Reiniciar**, recargar o cerrar la página la guardan si aún estaba pendiente. Una puntuación de 0 no entra.
+- El **mejor combo** y las **líneas máximas** cuentan todas las partidas terminadas, aunque la puntuación no entre en el top. El combo son las piezas consecutivas que eliminan al menos una línea; la fila que limpia el rayo no cuenta como línea.
+- **Borrar records** pide un segundo clic para confirmar y se cancela solo a los 3 segundos. Borra toda la tabla, incluida la puntuación que esté pendiente de guardar.
+
 ---
 
 ## Cómo funciona
@@ -104,7 +114,8 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para los estados **PAUSA** y **GAME OVER**; este último incluye los records y el campo de nombre.
+- La pantalla de inicio (`#start-screen`), con los records y el botón **Jugar**.
 
 ### 2. `style.css`
 
@@ -126,11 +137,15 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Gravedad** (`compact`): tampoco se escribe en el tablero. Deja caer los bloques de todas las columnas y después `clearLines` elimina las líneas que se hayan completado.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual (más de 4 líneas a la vez puntúan como 4); el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Combo** (`combo`, `maxCombo`): `clearLines` lo incrementa con cada pieza que elimina líneas y lo pone a 0 con la que no.
+- **Records** (`readRecords`, `writeRecords`, `renderRecords`): lee, valida y guarda la tabla; los datos corruptos se tratan como una tabla vacía.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
 
 ```
+carga de la página → pantalla de inicio (records)
+        ↓ Jugar
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -146,7 +161,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over** con los records. **Reiniciar** llama a `init()` directamente, sin volver a la pantalla de inicio.
 
 ---
 
@@ -168,7 +183,7 @@ Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara
 03-tetris/
 ├── index.html      # Estructura del DOM y canvas
 ├── style.css       # Estilos del juego (dark theme)
-├── game.js         # Toda la lógica del Tetris (~510 líneas)
+├── game.js         # Toda la lógica del Tetris (~700 líneas)
 └── README.md
 ```
 
@@ -190,6 +205,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `LIGHTNING_EVERY` | Líneas eliminadas entre rayos         | `8`                   |
 | `GRAVITY_EVERY` | Líneas eliminadas entre gravedades      | `12`                  |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
+| `MAX_SCORES`   | Puntuaciones que guarda la tabla de records | `5`                |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
